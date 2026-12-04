@@ -524,21 +524,34 @@ export function calculateFertilizerClient(crop, growthStage, soilType, acres = 1
       { timing: lang === "Telugu" ? "విత్తే సమయంలో (బాసల్):" : "Basal (At Sowing):", fertilizer: `${Math.round(p_req / 0.46 * area)} kg DAP + ${Math.round(k_req / 0.60 * area)} kg MOP + starter Urea` },
       { timing: lang === "Telugu" ? "ఊడలు దిగే దశ (40-45 రోజులు):" : "Pegging Stage (40-45 DAS):", fertilizer: `${Math.round(200 * area)} kg Gypsum broadcast close to plant base for pod filling` }
     ];
-  } else {
-    // Rice default
-    schedule = [
-      { timing: lang === "Telugu" ? "నాటే సమయంలో (బాసల్):" : "Basal (At transplanting):", fertilizer: `${Math.round(p_req / 0.46 * area)} kg DAP + ${Math.round(k_req / 0.60 * 0.5 * area)} kg MOP + 15 kg Urea` },
-      { timing: lang === "Telugu" ? "పిలకల దశ (20-25 రోజులు):" : "Tillering stage (20-25 days):", fertilizer: `${Math.round(n_req * 0.35 / 0.46 * area)} kg Urea top-dressing under thin water layer` },
-      { timing: lang === "Telugu" ? "చిరుపొట్ట దశ (40-45 రోజులు):" : "Panicle initiation (40-45 days):", fertilizer: `${Math.round(n_req * 0.35 / 0.46 * area)} kg Urea + ${Math.round(k_req / 0.60 * 0.5 * area)} kg MOP for grain filling` }
-    ];
   }
 
-  // Exact non-double-counting chemical conversions
   const dap_kg = Math.round((p_req / 0.46) * area);
   const n_from_dap = dap_kg * 0.18;
-  const remaining_n = Math.max(0, (n_req * area) - n_from_dap);
+  const remaining_n = Math.max(0, n_req * area - n_from_dap);
   const urea_kg = Math.round(remaining_n / 0.46);
   const mop_kg = Math.round((k_req / 0.60) * area);
+
+  if (cropName === "Rice (Paddy)") {
+    const firstUrea = Math.round(urea_kg / 3);
+    const lastUrea = urea_kg - 2 * firstUrea;
+    const firstMop = Math.round(mop_kg / 2);
+
+    schedule = [
+      {
+        timing: lang === "Telugu" ? "నాటే సమయంలో (బాసల్):" : "Basal (At transplanting):",
+        fertilizer: `${dap_kg} kg DAP + ${firstMop} kg MOP + ${firstUrea} kg Urea`
+      },
+      {
+        timing: lang === "Telugu" ? "పిలకల దశ (20-25 రోజులు):" : "Tillering stage (20-25 days):",
+        fertilizer: `${firstUrea} kg Urea top-dressing under thin water layer`
+      },
+      {
+        timing: lang === "Telugu" ? "చిరుపొట్ట దశ (40-45 రోజులు):" : "Panicle initiation (40-45 days):",
+        fertilizer: `${lastUrea} kg Urea + ${mop_kg - firstMop} kg MOP for grain filling`
+      }
+    ];
+  }
 
   const urea_bags = (urea_kg / 45).toFixed(1);
   const dap_bags = (dap_kg / 50).toFixed(1);

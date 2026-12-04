@@ -893,9 +893,14 @@ class AgronomyService:
         schedule_items = []
         lang_key = "Telugu" if "telugu" in language.lower() else "Hindi" if "hindi" in language.lower() else "English"
 
-        for st in profile["stages"]:
+        remaining_urea = urea_kg
+        for index, st in enumerate(profile["stages"]):
             st_name = st["name"]
-            st_n_kg = round(urea_kg * (st["n_pct"] / 100.0), 1)
+            if index == len(profile["stages"]) - 1:
+                st_n_kg = remaining_urea
+            else:
+                st_n_kg = min(remaining_urea, round(urea_kg * st["n_pct"] / 100, 1))
+            remaining_urea = round(remaining_urea - st_n_kg, 1)
             st_p_kg = round(dap_kg * (st["p_pct"] / 100.0), 1)
             st_k_kg = round(mop_kg * (st["k_pct"] / 100.0), 1)
 

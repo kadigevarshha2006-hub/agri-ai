@@ -499,7 +499,7 @@ export default function App() {
         id: Date.now() + 1,
         sender: "ai",
         text: res.data.answer || "Thank you for asking. Based on verified ICAR agronomic guidelines, balanced fertilizer and timely weed control are recommended.",
-        sources: res.data.sources && res.data.sources.length > 0 ? res.data.sources : ["ICAR Agricultural Knowledge Standard (Page 14)"],
+        sources: Array.isArray(res.data.sources) ? res.data.sources : [],
         time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
       setChatMessages((prev) => [...prev, aiMsg]);
@@ -562,8 +562,8 @@ export default function App() {
       const aiMsg = {
         id: Date.now() + 1,
         sender: "ai",
-        text: fallbackText,
-        sources: fallbackSources,
+        text: `Demo answer (backend unavailable): ${fallbackText}`,
+        sources: [],
         time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
       setChatMessages((prev) => [...prev, aiMsg]);
