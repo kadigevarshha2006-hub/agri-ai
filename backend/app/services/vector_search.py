@@ -58,10 +58,10 @@ class VectorSearchService:
             accessible_docs = {row.id: row.document_name for row in rows}
             allowed_ids = list(accessible_docs.keys())
         except Exception as e:
-            logger.warning(f"Could not load accessible documents from DB: {e}. Using global fallback.")
-            allowed_ids = None
+            logger.warning(f"Could not check document access: {e}")
+            return []
 
-        if allowed_ids is not None and len(allowed_ids) == 0:
+        if not allowed_ids:
             logger.info("No completed documents accessible for user.")
             return []
 
@@ -70,13 +70,13 @@ class VectorSearchService:
 
         # 3. Dense semantic search
         # Even a single requested citation needs enough candidates for keyword reranking.
-        candidate_limit = max(8, top_k * 2) if settings.RAG_HYBRID_SEARCH else top_k * 2
+        candidate_limit = max(16, top_k * 2) if settings.RAG_HYBRID_SEARCH else top_k * 2
         semantic_hits = await vector_store.search_pgvector(
             db=db,
             query_vector=query_vector,
             limit=candidate_limit,
             score_threshold=sim_threshold * 0.8,
-            allowed_doc_ids=allowed_ids if allowed_ids else None,
+            allowed_doc_ids=allowed_ids,
         )
 
         # 4. Hybrid Search Fusion if enabled
@@ -116,6 +116,7 @@ class VectorSearchService:
             final_results = semantic_hits[:top_k]
 
         # 5. Ensure document names and page numbers are verified
+        final_results = [hit for hit in final_results if hit.get("document_id") in accessible_docs]
         for item in final_results:
             doc_id = item.get("document_id")
             if doc_id and doc_id in accessible_docs:

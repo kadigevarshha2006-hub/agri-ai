@@ -175,7 +175,7 @@ async def test_crud_and_relationships():
             farmer_id=user.id,
             message_id=msg.id,
             title="Severe leaf curl observation",
-            farmer_question="Whiteflies are spreading leaf curl. What is the recommended treatment?",
+            question="Whiteflies are spreading leaf curl. What is the recommended treatment?",
             ai_response_snapshot=msg.content,
             status="pending",
         )
@@ -246,13 +246,17 @@ async def test_crud_and_relationships():
         assert result_source.scalars().first() is None
 
 
-@pytest.mark.asyncio
-async def test_migration_version():
-    """Verify that the alembic_version table has the applied head revision."""
-    async with engine.connect() as conn:
-        from sqlalchemy import text
-        result = await conn.execute(text("SELECT version_num FROM alembic_version"))
-        version = result.scalar_one_or_none()
-        assert version is not None
-        assert len(version) > 0
+def test_migration_version(tmp_path):
+    """Apply Alembic to an empty DB independent of the app's create_all demo."""
+    import os
+    import sqlite3
+    import subprocess
+    import sys
+    from pathlib import Path
 
+    database = tmp_path / "migration.sqlite"
+    backend = Path(__file__).resolve().parents[1]
+    env = {**os.environ, "DATABASE_URL": f"sqlite+aiosqlite:///{database}"}
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=backend, env=env, check=True)
+    with sqlite3.connect(database) as conn:
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]

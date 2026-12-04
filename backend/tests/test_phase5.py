@@ -1,3 +1,4 @@
+import secrets
 import pytest
 import io
 import pymupdf as fitz
@@ -14,34 +15,14 @@ from app.services.vector_store import vector_store
 from app.workers.document_worker import ingest_document
 
 
-def create_sample_agri_pdf() -> bytes:
-    """Creates an in-memory sample 2-page agricultural PDF using PyMuPDF."""
-    doc = fitz.open()
-    
-    # Page 1: Rice Cultivation & Soil Health
-    page1 = doc.new_page()
-    page1.insert_text(
-        fitz.Point(50, 72),
-        "AI Smart Farming Assistant Agricultural Manual - Section 1: Rice and Paddy Cultivation.\n\n"
-        "Rice requires deep clayey or loamy soils with high moisture retention capacity. "
-        "The ideal soil pH range is between 5.5 and 7.0. Field preparation requires deep summer ploughing "
-        "followed by two passes of harrowing to ensure a fine tilth. Incorporate 10 tonnes per hectare "
-        "of well-rotted farmyard manure (FYM) or compost at least 15 to 20 days prior to transplanting. "
-        "Maintain standing water depth of 2 to 5 centimeters during early tillering.",
-        fontsize=11,
-    )
-
-    # Page 2: Pest Management & Irrigation Timing
-    page2 = doc.new_page()
-    page2.insert_text(
-        fitz.Point(50, 72),
-        "AI Smart Farming Assistant Agricultural Manual - Section 2: Integrated Pest Management in Cotton.\n\n"
-        "Cotton is susceptible to sucking pests such as aphids, jassids, and whiteflies during early vegetative growth. "
-        "Install yellow sticky traps at 15 to 20 traps per hectare to monitor whitefly populations. "
-        "For pink bollworm management, install gossyplure pheromone traps at 5 traps per acre. "
-        "Spray 5% neem seed kernel extract (NSKE) at the first sign of nymph emergence to conserve natural predators.",
-        fontsize=11,
-    )
+def create_sample_agri_pdf():
+    """A small two-page specimen for document indexing tests."""
+    import pymupdf
+    doc = pymupdf.open()
+    for line in ["Rice planting records include the field, variety and planting date.",
+                 "Cotton field observations include leaf colour, plant height and flowering date."]:
+        page = doc.new_page()
+        page.insert_text((50, 60), line, fontsize=11)
 
     pdf_bytes = doc.tobytes()
     doc.close()
@@ -53,8 +34,8 @@ async def get_test_admin() -> tuple[User, str]:
     async with AsyncSessionLocal() as session:
         user = User(
             full_name="Agri Admin",
-            email=f"admin_doc_{ts}@smartfarming.org",
-            hashed_password=hash_password("AdminPass123!"),
+            email=f"admin_doc_{ts}@example.org",
+            hashed_password=hash_password(secrets.token_urlsafe(32)),
             role="admin",
             account_status="active",
         )
@@ -78,9 +59,9 @@ async def test_pdf_extraction_and_chunking():
     pages = extract_pdf_pages(tmp_path)
     assert len(pages) == 2
     assert pages[0]["page_number"] == 1
-    assert "Rice requires deep clayey or loamy soils" in pages[0]["text"]
+    assert "Rice planting records include the field" in pages[0]["text"]
     assert pages[1]["page_number"] == 2
-    assert "Integrated Pest Management in Cotton" in pages[1]["text"]
+    assert "Cotton field observations include leaf colour" in pages[1]["text"]
 
     # 2. Chunking test
     chunks = create_document_chunks(pages, chunk_size=300, chunk_overlap=50)
@@ -105,7 +86,7 @@ async def test_document_upload_and_invalid_format_rejection():
         bad_files = {"file": ("malicious.exe", b"binarycontent", "application/octet-stream")}
         bad_res = await ac.post("/api/documents/upload", files=bad_files, headers=headers)
         assert bad_res.status_code == 400
-        assert "only pdf" in bad_res.json()["error"]["message"].lower()
+        assert "supported formats" in bad_res.json()["error"]["message"].lower()
 
         # 2. Accept valid PDF upload
         valid_files = {"file": ("icar_agri_manual.pdf", pdf_bytes, "application/pdf")}
@@ -177,10 +158,10 @@ async def test_ingest_document_worker_and_vector_indexing():
 
     # Verify vector search retrieves the chunk from Qdrant
     from app.services.embeddings import EmbeddingService
-    query_vec = EmbeddingService.embed_text("How to prepare soil for rice cultivation?")
+    query_vec = EmbeddingService.embed_text("Which details belong in a rice planting record?")
     search_hits = vector_store.search_chunks(query_vec, limit=3, allowed_doc_ids=[doc_id])
     assert len(search_hits) > 0
-    assert any("rice" in hit["text"].lower() or "clayey" in hit["text"].lower() for hit in search_hits)
+    assert any("rice planting records" in hit["text"].lower() for hit in search_hits)
 
 
 @pytest.mark.asyncio

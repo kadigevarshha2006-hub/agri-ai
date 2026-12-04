@@ -37,7 +37,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             from app.database.connection import engine, AsyncSessionLocal
             from app.services.seed_service import (
                 seed_verified_agricultural_documents,
-                seed_expert_and_demo_cases,
             )
             from sqlalchemy import text
 
@@ -53,7 +52,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
             async with AsyncSessionLocal() as session:
                 await seed_verified_agricultural_documents(session)
-                await seed_expert_and_demo_cases(session)
         except Exception as e:
             logger.warning(f"Database auto-setup step notice: {e}")
     else:

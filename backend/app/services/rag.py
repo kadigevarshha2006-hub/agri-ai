@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from app.models.farm_profile import FarmProfile
 from app.services.vector_search import VectorSearchService
 from app.services.gemini_service import gemini_service
+from app.services.query_language import retrieval_query
 from app.services.security_service import SecurityService
 from app.core.config import settings
 from app.core.logging import logger
@@ -77,7 +78,7 @@ class RAGPipeline:
 
         # 4. Retrieve verified agricultural chunks using Hybrid Search
         chunks = await VectorSearchService.search_agricultural_context(
-            query=clean_q,
+            query=retrieval_query(clean_q),
             user_id=user_id,
             user_role=user_role,
             db=db,

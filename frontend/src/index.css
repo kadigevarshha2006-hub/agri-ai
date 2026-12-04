@@ -1276,3 +1276,26 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+.account-form, .document-workspace { display: grid; gap: 1rem; }
+.document-workspace { min-width: 0; overflow-wrap: anywhere; }
+.document-workspace ul { padding: 0; list-style: none; }
+.document-workspace li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #e5e7eb; }
+.document-workspace article p { margin: .65rem 0; white-space: pre-wrap; }
+.agri-main { min-width: 0; }
+.mobile-menu-toggle, .menu-backdrop { display: none; }
+@media (max-width: 768px) {
+  .mobile-menu-toggle { display: inline-flex; flex: none; }
+  .menu-backdrop { display: block; position: fixed; inset: 0; background: #0006; z-index: 45; }
+  .agri-sidebar:not(.mobile-open) { visibility: hidden; }
+  .agri-sidebar.mobile-open { visibility: visible; }
+  .agri-topbar { height: auto; min-height: 52px; padding: 8px; gap: 6px; flex-wrap: wrap; }
+  .topbar-search { min-width: 0; }
+  .topbar-actions { flex-wrap: wrap; max-width: 100%; gap: 4px; }
+  .agri-main .tool-page-grid, .agri-main .dashboard-grid, .agri-main .tool-grid,
+  .agri-main [style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .agri-main input, .agri-main select, .agri-main textarea { max-width: 100%; min-width: 0; }
+  .agri-main .card-box, .agri-main .tool-results-card { min-width: 0; overflow-wrap: anywhere; }
+  .agri-main img { max-width: 100%; }
+  .agri-main .form-group { min-width: 0; }
+}

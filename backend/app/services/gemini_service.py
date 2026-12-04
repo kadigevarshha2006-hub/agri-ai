@@ -39,7 +39,7 @@ class GeminiService:
 
     def is_configured(self) -> bool:
         """Returns True if Gemini API key and client are active."""
-        return self.client is not None
+        return self.client is not None and bool(settings.LLM_MODEL)
 
     async def generate_response(
         self,
@@ -52,7 +52,7 @@ class GeminiService:
         """
         Sends the question and grounded agricultural context to Gemini API with timeout and retry guardrails.
         """
-        target_model = model_name or settings.LLM_MODEL or "gemini-2.0-flash"
+        target_model = model_name or settings.LLM_MODEL
 
         # Format context excerpts safely enclosed in XML-style delimiters
         context_text = "\n\n".join([
@@ -76,7 +76,7 @@ class GeminiService:
         )
 
         # If Gemini client is active, attempt live generation with retry and timeout
-        if self.client:
+        if self.client and target_model:
             for attempt in range(1, 3):
                 try:
                     logger.info(f"Calling Gemini API ({target_model}) - attempt {attempt}...")
@@ -139,34 +139,16 @@ class GeminiService:
                     "For accurate dosage and crop safety, we recommend consulting your local Krishi Vigyan Kendra (KVK) or agricultural extension officer."
                 )
 
-        # Compile evidence from top chunks
-        excerpts = []
-        for i, c in enumerate(context_chunks[:2]):
-            d_name = c.get("document_name") or "Verified Agricultural Guide"
-            p_num = c.get("page_number", 1)
-            txt = (c.get("text") or c.get("chunk_text") or "").strip()
-            if language == "Telugu":
-                excerpts.append(f"• **{d_name}** (పేజీ {p_num}) ప్రకారం:\n  \"{txt}\"")
-            elif language == "Hindi":
-                excerpts.append(f"• **{d_name}** (पृष्ठ {p_num}) के अनुसार:\n  \"{txt}\"")
-            else:
-                excerpts.append(f"• According to **{d_name}** (Page {p_num}):\n  \"{txt}\"")
-
-        header = f"Based on verified agricultural documentation for **{question}**:"
-        note = "*(Note: Grounded in AI Smart Farming Assistant agricultural manual records. Always follow local agricultural guidelines before chemical application.)*"
-
-        if language == "Telugu":
-            header = f"**{question}** కి సంబంధించి ప్రామాణిక వ్యవసాయ పత్రాల నుండి సలహా:"
-            note = "*(గమనిక: ఈ సమాచారం అధికారిక ICAR వ్యవసాయ పత్రాల ఆధారంగా అందించబడింది. మందులు వాడే ముందు స్థానిక వ్యవసాయ నిపుణులను సంప్రదించండి.)*"
-        elif language == "Hindi":
-            header = f"**{question}** के संबंध में प्रमाणित कृषि दस्तावेजों से सलाह:"
-            note = "*(नोट: यह जानकारी आधिकारिक ICAR कृषि नियमावली पर आधारित है। रासायनिक छिड़काव से पहले स्थानीय कृषि विशेषज्ञों से परामर्श लें।)*"
-
-        profile_addon = ""
-        if farmer_context:
-            profile_addon = f"\n\n*Personalized for your farm context:* {farmer_context}"
-
-        return f"{header}\n\n" + "\n\n".join(excerpts) + f"{profile_addon}\n\n{note}"
+        labels = {
+            "English": "Excerpt from the project library",
+            "Hindi": "संग्रह से अंश (मूल भाषा में)",
+            "Telugu": "ప్రాజెక్టు పత్రంలోని భాగం (మూల భాషలో)",
+        }
+        excerpts = [
+            (chunk.get("text") or chunk.get("chunk_text") or "").strip()
+            for chunk in context_chunks
+        ]
+        return labels.get(language, labels["English"]) + "\n\n" + "\n\n".join(filter(None, excerpts))
 
 
 gemini_service = GeminiService()

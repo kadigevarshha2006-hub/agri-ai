@@ -343,6 +343,8 @@ class ChatService:
             farmer_id=message.conversation.user_id,
             message_id=message.id,
             title=f"Reported AI Advice [Msg #{message.id}]: {reason or 'Inaccuracy reported'}",
+            question=prev_q,
+            conversation_id=message.conversation_id,
             farmer_question=prev_q,
             ai_response_snapshot=message.content,
             status="pending",

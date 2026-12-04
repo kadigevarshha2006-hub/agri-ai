@@ -121,6 +121,21 @@ class NotificationService:
 
 class AdminService:
     @staticmethod
+    async def create_feedback(db: AsyncSession, user: User, payload: FeedbackCreate):
+        if payload.message_id is not None:
+            owner = await db.scalar(select(Conversation.user_id).join(ChatMessage)
+                                    .where(ChatMessage.id == payload.message_id))
+            if owner != user.id:
+                raise HTTPException(404, "Message not found.")
+        feedback = Feedback(user_id=user.id, **payload.model_dump(exclude_none=True))
+        db.add(feedback)
+        await db.flush()
+        db.add(AuditLog(user_id=user.id, action="SUBMIT_FEEDBACK", resource_type="feedback", resource_id=str(feedback.id)))
+        await db.commit()
+        await db.refresh(feedback)
+        return feedback
+
+    @staticmethod
     async def get_dashboard_stats(db: AsyncSession) -> AdminDashboardStats:
         u_total = (await db.execute(select(func.count(User.id)))).scalar() or 0
         u_farmers = (await db.execute(select(func.count(User.id)).where(User.role == "farmer"))).scalar() or 0
@@ -531,6 +546,9 @@ class ExpertService:
         if user.role == "farmer" and case.farmer_id != user.id:
             raise HTTPException(status_code=403, detail="Access denied. You can only view your own cases.")
 
+        if user.role == "expert" and case.expert_id not in (None, user.id):
+            raise HTTPException(403, "Case assigned to another specialist.")
+
         fp = case.farmer.farm_profile if case.farmer else None
 
         responses = [
@@ -645,6 +663,20 @@ class ExpertService:
         return {"case_id": case.id, "expert_id": expert_user.id, "status": case.status}
 
     @staticmethod
+    async def update_status(db: AsyncSession, user: User, case_id: int, status: str):
+        case = await db.get(ExpertCase, case_id)
+        if case is None:
+            raise HTTPException(404, "Case not found.")
+        if user.role != "admin" and case.expert_id != user.id:
+            raise HTTPException(403, "Claim the case before changing its status.")
+        if status not in {"pending", "assigned", "in_progress", "answered", "resolved", "closed"}:
+            raise HTTPException(400, "Invalid status.")
+        db.add(ExpertCaseHistory(case_id=case.id, previous_status=case.status, new_status=status, changed_by=user.id))
+        case.status = status
+        await db.commit()
+        return {"id": case_id, "status": status}
+
+    @staticmethod
     async def respond_to_case(
         db: AsyncSession,
         expert_user: User,
@@ -715,6 +747,7 @@ class ExpertService:
             "diagnosis": payload.diagnosis,
             "recommended_actions": payload.recommended_actions,
             "precautions": payload.precautions,
+            "resolved_at": case.resolved_at,
             "updated_at": case.updated_at,
         }
 
@@ -777,21 +810,7 @@ class ExpertService:
         stmt = select(AgriculturalExpert).where(AgriculturalExpert.user_id == expert_user.id)
         expert = (await db.execute(stmt)).scalars().first()
         if not expert:
-            # Auto-create default profile for expert user
-            expert = AgriculturalExpert(
-                user_id=expert_user.id,
-                qualification="B.Sc. Agriculture / Agronomy Specialist",
-                specialization="Agronomy & Crop Management",
-                experience=6,
-                state="Telangana",
-                district="Hyderabad",
-                areas_of_expertise=["Rice", "Paddy", "Maize", "Cotton", "Pest Diagnosis"],
-                approval_status="approved",
-                availability_status="available",
-            )
-            db.add(expert)
-            await db.commit()
-            await db.refresh(expert)
+            raise HTTPException(404, "An expert profile has not been registered for this account.")
 
         return {
             "id": expert.id,

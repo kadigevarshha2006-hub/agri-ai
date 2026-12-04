@@ -1,3 +1,4 @@
+import secrets
 import pytest
 from datetime import datetime
 from decimal import Decimal
@@ -19,13 +20,13 @@ def anyio_backend():
 async def test_admin_dashboard_real_aggregations():
     """Verify GET /api/admin/dashboard returns accurate real SQL aggregated metrics."""
     ts = int(datetime.now().timestamp() * 1000)
-    admin_email = f"admin_dash_{ts}@smartfarming.org"
+    admin_email = f"admin_dash_{ts}@example.org"
 
     async with AsyncSessionLocal() as session:
         admin = User(
             full_name="System Administrator",
             email=admin_email,
-            hashed_password=hash_password("Pass123!"),
+            hashed_password=hash_password(secrets.token_urlsafe(32)),
             role="admin",
             account_status="active",
         )
@@ -55,12 +56,12 @@ async def test_admin_dashboard_real_aggregations():
 async def test_admin_user_management():
     """Verify admin listing users, promoting roles, deactivating, and preventing self-demotion."""
     ts = int(datetime.now().timestamp() * 1000)
-    admin_email = f"admin_mgr_{ts}@smartfarming.org"
-    farmer_email = f"farmer_mgr_{ts}@smartfarming.org"
+    admin_email = f"admin_mgr_{ts}@example.org"
+    farmer_email = f"farmer_mgr_{ts}@example.org"
 
     async with AsyncSessionLocal() as session:
-        admin = User(full_name="Admin Mgr", email=admin_email, hashed_password=hash_password("Pass123!"), role="admin", account_status="active")
-        farmer = User(full_name="Farmer Target", email=farmer_email, hashed_password=hash_password("Pass123!"), role="farmer", account_status="active")
+        admin = User(full_name="Admin Mgr", email=admin_email, hashed_password=hash_password(secrets.token_urlsafe(32)), role="admin", account_status="active")
+        farmer = User(full_name="Farmer Target", email=farmer_email, hashed_password=hash_password(secrets.token_urlsafe(32)), role="farmer", account_status="active")
         session.add_all([admin, farmer])
         await session.commit()
         await session.refresh(admin)
@@ -116,12 +117,12 @@ async def test_admin_user_management():
 async def test_expert_case_workflow():
     """Verify expert listing cases, responding with verified agronomic guidance, and resolving."""
     ts = int(datetime.now().timestamp() * 1000)
-    expert_email = f"expert_{ts}@smartfarming.org"
-    farmer_email = f"farmer_case_{ts}@smartfarming.org"
+    expert_email = f"expert_{ts}@example.org"
+    farmer_email = f"farmer_case_{ts}@example.org"
 
     async with AsyncSessionLocal() as session:
-        expert = User(full_name="Dr. Agricultural Expert", email=expert_email, hashed_password=hash_password("Pass123!"), role="expert", account_status="active")
-        farmer = User(full_name="Farmer Ramesh", email=farmer_email, hashed_password=hash_password("Pass123!"), role="farmer", account_status="active")
+        expert = User(full_name="Test Expert", email=expert_email, hashed_password=hash_password(secrets.token_urlsafe(32)), role="expert", account_status="active")
+        farmer = User(full_name="Test Farmer", email=farmer_email, hashed_password=hash_password(secrets.token_urlsafe(32)), role="farmer", account_status="active")
         session.add_all([expert, farmer])
         await session.commit()
         await session.refresh(expert)
@@ -131,9 +132,9 @@ async def test_expert_case_workflow():
         # Create a pending case
         case = ExpertCase(
             farmer_id=farmer_id,
-            title="Clarification on Groundnut Rust dosage",
-            farmer_question="What is the exact fungicide dosage for groundnut rust?",
-            ai_response_snapshot="Apply Mancozeb 75 WP at 1000g/ha.",
+            title="Clarification on field records",
+            question="Which field observations should I record?",
+            ai_response_snapshot="Document excerpt requiring review.",
             status="pending",
         )
         session.add(case)
@@ -155,8 +156,8 @@ async def test_expert_case_workflow():
         r_resp = await client.post(
             f"/api/expert/cases/{case_id}/respond",
             json={
-                "expert_response": "Verified standard recommendation: Apply Mancozeb 75% WP @ 1000-1250 g/ha dissolved in 500 liters of water. Spray twice at 10-14 days interval.",
-                "recommendations": ["Wear protective gear during spraying", "Avoid spraying in windy conditions"],
+                "expert_response": "Record leaf symptoms and request a field inspection.",
+                "recommendations": ["Note the observation date", "Include the crop variety"],
                 "mark_resolved": True,
             },
             headers=headers,
@@ -181,12 +182,12 @@ async def test_expert_case_workflow():
 async def test_feedback_and_audit_logs():
     """Verify farmer feedback submission and admin audit log retrieval."""
     ts = int(datetime.now().timestamp() * 1000)
-    farmer_email = f"farmer_fb_{ts}@smartfarming.org"
-    admin_email = f"admin_fb_{ts}@smartfarming.org"
+    farmer_email = f"farmer_fb_{ts}@example.org"
+    admin_email = f"admin_fb_{ts}@example.org"
 
     async with AsyncSessionLocal() as session:
-        farmer = User(full_name="Farmer Feedback Test", email=farmer_email, hashed_password=hash_password("Pass123!"), role="farmer", account_status="active")
-        admin = User(full_name="Admin Audit Test", email=admin_email, hashed_password=hash_password("Pass123!"), role="admin", account_status="active")
+        farmer = User(full_name="Farmer Feedback Test", email=farmer_email, hashed_password=hash_password(secrets.token_urlsafe(32)), role="farmer", account_status="active")
+        admin = User(full_name="Admin Audit Test", email=admin_email, hashed_password=hash_password(secrets.token_urlsafe(32)), role="admin", account_status="active")
         session.add_all([farmer, admin])
         await session.commit()
         await session.refresh(farmer)
@@ -225,12 +226,12 @@ async def test_feedback_and_audit_logs():
 async def test_role_enforcement_on_admin_and_expert():
     """Verify farmers and experts cannot access unauthorized admin or expert endpoints."""
     ts = int(datetime.now().timestamp() * 1000)
-    farmer_email = f"f_unauth_{ts}@smartfarming.org"
-    expert_email = f"e_unauth_{ts}@smartfarming.org"
+    farmer_email = f"f_unauth_{ts}@example.org"
+    expert_email = f"e_unauth_{ts}@example.org"
 
     async with AsyncSessionLocal() as session:
-        f = User(full_name="Unauthorized Farmer", email=farmer_email, hashed_password=hash_password("Pass123!"), role="farmer", account_status="active")
-        e = User(full_name="Specialist Expert", email=expert_email, hashed_password=hash_password("Pass123!"), role="expert", account_status="active")
+        f = User(full_name="Unauthorized Farmer", email=farmer_email, hashed_password=hash_password(secrets.token_urlsafe(32)), role="farmer", account_status="active")
+        e = User(full_name="Specialist Expert", email=expert_email, hashed_password=hash_password(secrets.token_urlsafe(32)), role="expert", account_status="active")
         session.add_all([f, e])
         await session.commit()
         await session.refresh(f)

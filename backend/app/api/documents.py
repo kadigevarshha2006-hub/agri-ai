@@ -1,4 +1,7 @@
 import os
+from html import escape
+from io import BytesIO
+from fastapi.responses import Response
 import re
 import uuid
 from typing import List, Optional
@@ -22,7 +25,7 @@ from app.database.connection import get_db
 from app.models.user import User
 from app.models.document import Document, DocumentChunk
 from app.schemas.document import DocumentResponse, DocumentProcessResponse
-from app.api.deps import get_current_user, require_admin
+from app.api.deps import get_current_user, get_optional_current_user, require_admin
 from app.core.config import settings
 from app.core.logging import logger
 from app.workers.document_worker import ingest_document
@@ -126,20 +129,14 @@ async def list_documents(
     processing_status: Optional[str] = Query(None, description="Filter by status: pending, processing, completed, failed"),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
-    current_user: User = Depends(get_current_user),
+    current_user: Optional[User] = Depends(get_optional_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     query = select(Document)
-
-    # Role-based visibility:
-    # Admins see all documents; farmers and experts see public docs + their own uploads
-    if current_user.role != "admin":
-        query = query.where(
-            or_(
-                Document.is_public == True,
-                Document.uploaded_by == current_user.id,
-            )
-        )
+    if current_user is None:
+        query = query.where(Document.is_public.is_(True), Document.processing_status == "completed")
+    elif current_user.role != "admin":
+        query = query.where(or_(Document.is_public.is_(True), Document.uploaded_by == current_user.id))
 
     if processing_status:
         query = query.where(Document.processing_status == processing_status)
@@ -156,7 +153,12 @@ async def list_documents(
         )
         total_chunks = chunk_count_result.scalar_one() or 0
         doc_res = DocumentResponse.model_validate(doc)
+        doc_res.source_kind = "sample" if doc.file_path.startswith("system_docs/") else "upload"
         doc_res.total_chunks = total_chunks
+        if current_user is None:
+            doc_res.processing_error = None
+            doc_res.meta_info = None
+            doc_res.uploaded_by = None
         response_list.append(doc_res)
 
     return response_list
@@ -266,6 +268,9 @@ async def process_document_endpoint(
             detail="Access forbidden: you do not have permission to trigger processing on this document.",
         )
 
+    if doc.file_path.startswith("system_docs/"):
+        raise HTTPException(409, "This sample contains seeded passages and has no source file to reprocess.")
+
     # Queue background task
     background_tasks.add_task(ingest_document, doc.id)
 
@@ -275,3 +280,53 @@ async def process_document_endpoint(
         message="Document processing queued in background.",
     )
 
+
+@router.get("/{document_id}/reading")
+async def document_reading(
+    document_id: int,
+    pdf: bool = False,
+    current_user: Optional[User] = Depends(get_optional_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Read an accessible document's first excerpts and export the same summary."""
+    doc = await db.get(Document, document_id)
+    owner = current_user and (doc and (doc.uploaded_by == current_user.id or current_user.role == "admin"))
+    if not doc or not (doc.is_public or owner):
+        raise HTTPException(404, "Document unavailable.")
+    if doc.processing_status != "completed":
+        raise HTTPException(409, "The document has not finished processing.")
+    rows = (await db.execute(
+        select(DocumentChunk.page_number, DocumentChunk.chunk_text)
+        .where(DocumentChunk.document_id == document_id)
+        .order_by(DocumentChunk.chunk_index).limit(12)
+    )).all()
+    passages = [{"page": row.page_number, "text": row.chunk_text} for row in rows]
+    highlights = []
+    for row in rows:
+        first = re.split(r"(?<=[.!?।])\s+", row.chunk_text.strip(), maxsplit=1)[0]
+        if first and all(line["text"] != first for line in highlights):
+            highlights.append({"page": row.page_number, "text": first})
+        if len(highlights) == 5:
+            break
+    if not pdf:
+        return {"name": doc.document_name, "passages": passages, "highlights": highlights}
+    if not highlights:
+        raise HTTPException(409, "This document has no indexed text yet.")
+    import pymupdf
+    title = "Summary excerpts: " + doc.document_name
+    html = "<h1>" + escape(title) + "</h1>" + "".join(
+        f"<p><b>Page {line['page']}</b> &mdash; {escape(line['text'])}</p>" for line in highlights
+    )
+    output = BytesIO()
+    writer = pymupdf.DocumentWriter(output)
+    story = pymupdf.Story(html=html)
+    page_rect = pymupdf.paper_rect("a4")
+    more = True
+    while more:
+        device = writer.begin_page(page_rect)
+        more, _ = story.place(page_rect + (48, 48, -48, -48))
+        story.draw(device)
+        writer.end_page()
+    writer.close()
+    return Response(output.getvalue(), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="summary-{document_id}.pdf"'})

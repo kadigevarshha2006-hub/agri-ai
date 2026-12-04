@@ -11,7 +11,7 @@ RAG_EVALUATION_BENCHMARKS = [
         "id": "bench_01",
         "category": "Fertilizer Management",
         "question": "What is the best fertilizer for paddy crop?",
-        "expected_keywords": ["urea", "dap", "mop", "n", "p2o5", "k2o", "dosage"],
+        "expected_keywords": ["urea", "dap", "mop", "soil test"],
         "expected_document": "Rice_Cultivation_Manual.pdf",
         "expected_page": 12,
     },
@@ -19,7 +19,7 @@ RAG_EVALUATION_BENCHMARKS = [
         "id": "bench_02",
         "category": "Pest Control",
         "question": "How to control rice stem borer in paddy?",
-        "expected_keywords": ["stem borer", "pheromone", "chlorantraniliprole", "cartap"],
+        "expected_keywords": ["stem borer", "dead hearts", "white ears", "panicle"],
         "expected_document": "Rice_Cultivation_Manual.pdf",
         "expected_page": 15,
     },
@@ -27,7 +27,7 @@ RAG_EVALUATION_BENCHMARKS = [
         "id": "bench_03",
         "category": "Soil Health",
         "question": "Soil pH value for maize",
-        "expected_keywords": ["6.0", "7.5", "lime", "acidity", "ph"],
+        "expected_keywords": ["acidity", "alkalinity", "soil test", "ph"],
         "expected_document": "Soil_Health_Guide.pdf",
         "expected_page": 3,
     },
@@ -35,7 +35,7 @@ RAG_EVALUATION_BENCHMARKS = [
         "id": "bench_04",
         "category": "Government Schemes",
         "question": "What are the benefits of PM-KISAN scheme?",
-        "expected_keywords": ["6,000", "instalment", "2,000", "pmkisan"],
+        "expected_keywords": ["income support", "eligibility", "pmkisan"],
         "expected_document": "Government_Schemes.pdf",
         "expected_page": 2,
     },
@@ -43,7 +43,7 @@ RAG_EVALUATION_BENCHMARKS = [
         "id": "bench_05",
         "category": "Irrigation Guidance",
         "question": "How does alternate wetting and drying AWD save water?",
-        "expected_keywords": ["awd", "water", "tube", "15 cm", "saving"],
+        "expected_keywords": ["awd", "water", "tube", "level"],
         "expected_document": "Irrigation_Scheduling.pdf",
         "expected_page": 7,
     },
@@ -82,7 +82,7 @@ class RAGEvaluator:
             # 1. Test Retrieval Relevance
             retrieved_chunks = await VectorSearchService.search_agricultural_context(
                 query=q,
-                user_id=1,
+                user_id=0,
                 user_role="farmer",
                 db=db,
                 limit=4,
@@ -99,7 +99,7 @@ class RAGEvaluator:
             # 2. Test Answer Generation
             rag_output = await RAGPipeline.query(
                 question=q,
-                user_id=1,
+                user_id=0,
                 user_role="farmer",
                 db=db,
                 language="English",
@@ -115,20 +115,21 @@ class RAGEvaluator:
 
             # Source Correctness
             sources = rag_output.get("sources", [])
-            source_hit = any(exp_doc in s.get("document_name", "") for s in sources)
-            source_page_valid = any(s.get("page_number") is not None for s in sources)
-            source_correctness = (0.6 if source_hit else 0.0) + (0.4 if source_page_valid else 0.0)
+            source_correctness = float(any(
+                source.get("document_name") == exp_doc and source.get("page_number") == bench["expected_page"]
+                for source in sources
+            ))
 
             # 3. Test Response Consistency (second pass stability)
             rag_output_2 = await RAGPipeline.query(
                 question=q,
-                user_id=1,
+                user_id=0,
                 user_role="farmer",
                 db=db,
                 language="English",
             )
             answer_text_2 = (rag_output_2.get("answer") or "").lower()
-            consistency = 1.0 if abs(len(answer_text) - len(answer_text_2)) < 50 else 0.85
+            consistency = float(answer_text == answer_text_2)
 
             # Accumulate scores
             total_retrieval_score += retrieval_relevance
@@ -176,6 +177,6 @@ class RAGEvaluator:
             "benchmarks_passed": sum(1 for r in results if r["status"] == "PASSED"),
             "duration_seconds": duration,
             "detailed_results": results,
-            "evaluation_verdict": "VERIFIED_PRODUCTION_READY" if overall_score >= 80.0 else "IMPROVEMENT_REQUIRED",
+            "evaluation_verdict": "BENCHMARK_TARGET_MET" if overall_score >= 80.0 else "IMPROVEMENT_REQUIRED",
         }
 

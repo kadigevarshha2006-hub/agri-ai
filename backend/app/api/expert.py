@@ -35,28 +35,13 @@ async def expert_login(
     payload: ExpertLoginRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = select(User).where(User.email == payload.email)
-    user = (await db.execute(stmt)).scalars().first()
-    if not user or not verify_password(payload.password, user.hashed_password):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid expert credentials.",
-        )
+    from app.services.auth_service import AuthService
+    from app.schemas.auth import UserLoginRequest
 
-    if user.role not in ["expert", "admin"]:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access restricted. Account does not have agricultural expert credentials.",
-        )
-
-    token = create_access_token(data={"sub": str(user.id), "role": user.role})
-    return TokenResponse(
-        access_token=token,
-        token_type="bearer",
-        role=user.role,
-        full_name=user.full_name,
-        email=user.email,
-    )
+    user = await db.scalar(select(User).where(User.email == payload.email))
+    if not user or user.role not in {"expert", "admin"}:
+        raise HTTPException(401, "Invalid expert credentials.")
+    return await AuthService.authenticate_user(db, UserLoginRequest(email=payload.email, password=payload.password))
 
 
 @router.get(
@@ -148,6 +133,7 @@ async def assign_case(
     return await ExpertService.assign_self(db, current_user, case_id)
 
 
+@router.patch("/cases/{case_id}/status", include_in_schema=False)
 @router.put(
     "/cases/{case_id}/status",
     summary="Update Case Workflow Status",
@@ -161,6 +147,7 @@ async def update_status(
     return await ExpertService.update_status(db, current_user, case_id, payload.status)
 
 
+@router.post("/cases/{case_id}/respond", include_in_schema=False)
 @router.post(
     "/cases/{case_id}/response",
     summary="Submit Verified Agronomic Guidance, Precautions & Dosages",

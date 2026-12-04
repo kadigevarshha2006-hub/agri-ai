@@ -1,6 +1,8 @@
 import pytest
 from httpx import AsyncClient, ASGITransport
 from app.main import app
+from app.core.config import settings
+from app.database.connection import engine
 from app.database.connection import check_db_connection
 
 
@@ -13,7 +15,7 @@ async def test_health_endpoint():
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "healthy"
-    assert data["service"] == "AI Smart Farming Assistant"
+    assert data["service"] == settings.PROJECT_NAME
     assert "version" in data
     assert "timestamp" in data
 
@@ -28,8 +30,8 @@ async def test_database_readiness_endpoint():
     data = response.json()
     assert data["status"] == "ready"
     assert data["database"]["connected"] is True
-    assert data["database"]["database"] == "MySQL"
-    assert "version" in data["database"]
+    assert data["database"]["database"] == engine.dialect.name.capitalize()
+    assert data["database"]["status"] == "ready"
 
 
 @pytest.mark.asyncio
@@ -40,7 +42,7 @@ async def test_openapi_json_endpoint():
         response = await ac.get("/openapi.json")
     assert response.status_code == 200
     schema = response.json()
-    assert schema["info"]["title"] == "AI Smart Farming Assistant"
+    assert schema["info"]["title"] == settings.PROJECT_NAME
     assert "/api/health" in schema["paths"]
     assert "/api/ready" in schema["paths"]
 
@@ -86,6 +88,6 @@ async def test_direct_mysql_connection():
     """Verify direct MySQL async connection helper."""
     result = await check_db_connection()
     assert result["connected"] is True
-    assert result["database"] == "MySQL"
-    assert "version" in result
+    assert result["database"] == engine.dialect.name.capitalize()
+    assert result["status"] == "ready"
 

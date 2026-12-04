@@ -18,8 +18,18 @@ def hash_password(password: str) -> str:
 get_password_hash = hash_password
 
 
+RETIRED_DEMO_PASSWORD_DIGESTS = {
+    "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9",
+    "34a6c1a9600377c8dc05ea00380f406fb52e8104e921dc6bd5869bfdf1516164",
+    "26c07fc7be1668f8ea7e3801d4ffdbf33de487a593a69028936ec49f2c89f6ab",
+}
+
+
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verifies a plaintext password against a stored bcrypt hash."""
+    # Reject the retired public demo passwords, including on existing installations.
+    if hashlib.sha256(plain_password.encode("utf-8")).hexdigest() in RETIRED_DEMO_PASSWORD_DIGESTS:
+        return False
     try:
         return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
     except Exception:

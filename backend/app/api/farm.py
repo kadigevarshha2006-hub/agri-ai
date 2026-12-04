@@ -1,6 +1,8 @@
 from typing import Optional, List
+import re
+import math
 from datetime import date
-from fastapi import APIRouter, Depends, status, Query
+from fastapi import APIRouter, Depends, status, Query, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
@@ -214,8 +216,9 @@ async def update_crop_task(
 
 @router.get("/stats", summary="Get AgriAI dashboard statistics")
 async def get_dashboard_stats():
-    """Returns dynamic statistics matching the AgriAI reference dashboard."""
+    """Return the example counts used by older dashboard clients."""
     return {
+        "source_mode": "sample",
         "total_queries": 24,
         "total_queries_change": "+12% this week",
         "documents_processed": 8,
@@ -229,11 +232,12 @@ async def get_dashboard_stats():
     }
 
 
-@router.get("/weather", summary="Get agricultural weather advisory")
+@router.get("/weather", summary="Get sample weather")
 async def get_weather(location: str = Query("Hyderabad", description="Farming location or district")):
-    """Returns real agricultural weather conditions and field advisory."""
+    """Sample weather for the demonstration dashboard."""
     return {
         "location": location,
+        "source_mode": "sample",
         "temperature": 28,
         "condition": "Partly Cloudy",
         "humidity": 68,
@@ -243,15 +247,16 @@ async def get_weather(location: str = Query("Hyderabad", description="Farming lo
         "rainfall_unit": "mm",
         "soil_temperature": "24°C",
         "uv_index": 6,
-        "advisory": "Favorable conditions for foliar nutrient sprays. No rainfall expected in the next 24 hours.",
+        "advisory": "Sample weather display.",
     }
 
 
-@router.get("/market-prices", summary="Get agricultural market commodity prices")
+@router.get("/market-prices", summary="Get sample commodity prices")
 async def get_market_prices():
-    """Returns daily market prices for key crops with trend analysis."""
+    """Example prices for the dashboard preview."""
     return {
-        "date": "Today",
+        "date": None,
+        "source_mode": "sample",
         "market": "Regional Agricultural Produce Market Committee (APMC)",
         "items": [
             {
@@ -305,44 +310,14 @@ async def get_market_prices():
 
 @router.get("/alerts", summary="Get recent farm and pest alerts")
 async def get_farm_alerts():
-    """Returns active agricultural risk alerts with timestamps and severity."""
-    return {
-        "alerts": [
-            {
-                "id": 1,
-                "type": "pest",
-                "title": "Pest risk detected in 2 fields (Leaf Folder)",
-                "time": "2 hours ago",
-                "severity": "high",
-                "crop": "Rice",
-                "action": "Inspect flag leaves for tubular folds. Apply neem oil 5ml/L or Cartap hydrochloride 50 SP @ 2g/L if ETL exceeds 10% damaged leaves.",
-            },
-            {
-                "id": 2,
-                "type": "moisture",
-                "title": "Low soil moisture in Field 3",
-                "time": "5 hours ago",
-                "severity": "medium",
-                "crop": "Tomato",
-                "action": "Root zone moisture below 40% field capacity. Schedule drip irrigation for 90 minutes in the early morning.",
-            },
-            {
-                "id": 3,
-                "type": "temperature",
-                "title": "High temperature forecast (38°C)",
-                "time": "1 day ago",
-                "severity": "medium",
-                "crop": "Vegetables & Pulses",
-                "action": "Ensure light frequent irrigations to prevent flower drop. Apply organic straw mulch to conserve moisture.",
-            },
-        ]
-    }
+    return {"source_mode": "sample", "alerts": []}
 
 
 @router.get("/recent-queries", summary="Get recent farmer questions")
 async def get_recent_queries():
-    """Returns recent queries matching the dashboard preview."""
+    """Sample questions for dashboard previews."""
     return {
+        "source_mode": "sample",
         "queries": [
             {
                 "id": 1,
@@ -383,66 +358,9 @@ async def get_recent_queries():
     }
 
 
-@router.get("/schemes", summary="Get verified government agricultural schemes")
+@router.get("/schemes", summary="Government scheme directory")
 async def get_government_schemes(category: Optional[str] = None):
-    """Returns verified agricultural schemes with eligibility, benefits, and links."""
-    schemes = [
-        {
-            "id": "pm-kisan",
-            "name": "PM-KISAN (Pradhan Mantri Kisan Samman Nidhi)",
-            "category": "Direct Income Support",
-            "benefit": "₹6,000 per year in 3 equal installments of ₹2,000 directly to bank accounts via DBT.",
-            "eligibility": "All landholding farmer families having cultivable landholding in their names.",
-            "documents": "Aadhaar Card, Land ownership records (Pattadar Passbook / RoR 1B), Bank Account Details linked with Aadhaar.",
-            "official_url": "https://pmkisan.gov.in",
-            "last_verified": "November 2026",
-            "description": "Central Sector scheme with 100% funding from Government of India to supplement the financial needs of landholding farmers.",
-        },
-        {
-            "id": "pmfby",
-            "name": "PMFBY (Pradhan Mantri Fasal Bima Yojana)",
-            "category": "Crop Insurance",
-            "benefit": "Comprehensive risk insurance covering pre-sowing to post-harvest losses with nominal farmer premium (1.5% Rabi, 2% Kharif, 5% Commercial/Horticultural).",
-            "eligibility": "All farmers growing notified crops in notified areas including sharecroppers and tenant farmers.",
-            "documents": "Sowing Certificate / Vahan, Land Possession Certificate, Bank Passbook, Aadhaar.",
-            "official_url": "https://pmfby.gov.in",
-            "last_verified": "November 2026",
-            "description": "Protects farmers against non-preventable natural risks such as drought, flood, pests, and unseasonal rains.",
-        },
-        {
-            "id": "pmksy",
-            "name": "PMKSY (Pradhan Mantri Krishi Sinchayee Yojana) - Per Drop More Crop",
-            "benefit": "Up to 55% subsidy for Small & Marginal farmers and 45% for other farmers for installing Drip and Sprinkler micro-irrigation systems.",
-            "category": "Irrigation & Water Conservation",
-            "eligibility": "Farmers having cultivable land with an assured water source (well, borewell, canal).",
-            "documents": "Land record copy, Aadhaar, Water source certificate, Bank details.",
-            "official_url": "https://pmksy.gov.in",
-            "last_verified": "November 2026",
-            "description": "Focuses on water use efficiency at farm level through precision micro-irrigation technologies.",
-        },
-        {
-            "id": "soil-health",
-            "name": "Soil Health Card Scheme",
-            "category": "Soil Testing & Fertility",
-            "benefit": "Free soil nutrient testing covering 12 parameters (N, P, K, S, Zn, Fe, Cu, Mn, Bo, pH, EC, OC) with customized fertilizer recommendations.",
-            "eligibility": "All farmers across all states and union territories.",
-            "documents": "Farmer identity card, survey number of field.",
-            "official_url": "https://soilhealth.dac.gov.in",
-            "last_verified": "November 2026",
-            "description": "Issued every 3 years to provide a basis for balanced fertilization and soil fertility improvement.",
-        },
-        {
-            "id": "smam",
-            "name": "SMAM (Sub-Mission on Agricultural Mechanization)",
-            "category": "Farm Machinery Subsidy",
-            "benefit": "40% to 50% financial subsidy on purchase of agricultural equipment including tractors, power tillers, rotavators, and laser land levelers.",
-            "eligibility": "Small, marginal, SC/ST, and women farmers given priority.",
-            "documents": "Aadhaar Card, Land Records, Bank Passbook, Quotation from authorized dealer.",
-            "official_url": "https://agrimachinery.nic.in",
-            "last_verified": "November 2026",
-            "description": "Promotes modern farm mechanization to reduce labor costs and increase agricultural productivity.",
-        },
-    ]
+    schemes = [{'id': 'pm-kisan', 'name': 'PM-KISAN (Pradhan Mantri Kisan Samman Nidhi)', 'category': 'Direct Income Support', 'official_url': 'https://pmkisan.gov.in'}, {'id': 'pmfby', 'name': 'PMFBY (Pradhan Mantri Fasal Bima Yojana)', 'category': 'Crop Insurance', 'official_url': 'https://pmfby.gov.in'}, {'id': 'pmksy', 'name': 'PMKSY (Pradhan Mantri Krishi Sinchayee Yojana) - Per Drop More Crop', 'category': 'Irrigation & Water Conservation', 'official_url': 'https://pmksy.gov.in'}, {'id': 'soil-health', 'name': 'Soil Health Card Scheme', 'category': 'Soil Testing & Fertility', 'official_url': 'https://soilhealth.dac.gov.in'}, {'id': 'smam', 'name': 'SMAM (Sub-Mission on Agricultural Mechanization)', 'category': 'Farm Machinery Subsidy', 'official_url': 'https://agrimachinery.nic.in'}]
     if category:
         schemes = [s for s in schemes if category.lower() in s["category"].lower()]
     return {"schemes": schemes, "total": len(schemes)}
@@ -451,73 +369,22 @@ async def get_government_schemes(category: Optional[str] = None):
 @router.post("/recommend-crops", summary="Calculate agronomic crop recommendations")
 async def recommend_crops(data: dict):
     """
-    Computes grounded crop suitability rankings based on soil chemistry,
-    climate parameters, seasonal calendar, and local agro-climatic conditions.
+    Filter example crop profiles using the supplied soil type, pH and rainfall.
     """
     soil_type = (data.get("soil_type") or "Loamy").lower()
     ph = float(data.get("soil_ph") or 6.8)
     season = (data.get("season") or "Kharif").capitalize()
-    nitrogen = float(data.get("nitrogen") or 140)
     rainfall = float(data.get("rainfall") or 850)
 
     recommendations = []
 
-    # Agronomic rule engine based on ICAR Package of Practices
-    if ph >= 5.5 and ph <= 7.8 and rainfall >= 600:
-        recommendations.append({
-            "name": "Rice (Paddy)",
-            "profitability": "High Profitability",
-            "suitability": "Good for your region",
-            "duration": "120–140 days",
-            "water_requirement": "High (900–1200 mm)",
-            "soil_compatibility": "Clay / Clay loam / Heavy alluvial soils with high water retention",
-            "yield_potential": "25–30 quintals/acre",
-            "key_varieties": "BPT-5204 (Samba Mahsuri), MTU-1010, RNR-15048 (Telangana Sona)",
-            "fertilizer_plan": "100:50:50 kg N:P2O5:K2O per ha with 25 kg Zinc Sulphate at transplanting",
-            "source": "ICAR Rice Production Manual & Directorate of Rice Research",
-        })
-
-    if ph >= 6.0 and ph <= 7.5:
-        recommendations.append({
-            "name": "Maize (Corn)",
-            "profitability": "Moderate Profitability",
-            "suitability": "Suitable for summer & kharif",
-            "duration": "95–115 days",
-            "water_requirement": "Moderate (450–600 mm)",
-            "soil_compatibility": "Well-drained deep loamy and red sandy loam soils",
-            "yield_potential": "28–35 quintals/acre",
-            "key_varieties": "DHM-117, Pioneer 3396, Bio-9681",
-            "fertilizer_plan": "120:60:40 kg N:P2O5:K2O per ha in 3 split applications",
-            "source": "ICAR-Indian Institute of Maize Research",
-        })
-
-    if ph >= 6.0 and ph <= 7.8:
-        recommendations.append({
-            "name": "Groundnut (Peanut)",
-            "profitability": "Good Profitability",
-            "suitability": "Low water requirement",
-            "duration": "105–120 days",
-            "water_requirement": "Low–Moderate (400–500 mm)",
-            "soil_compatibility": "Sandy loam, red loam, and well-aerated light soils for pod development",
-            "yield_potential": "10–14 quintals/acre",
-            "key_varieties": "Kadiri-6, TAG-24, K-9, Dharani",
-            "fertilizer_plan": "20:40:40 kg N:P2O5:K2O per ha with 200 kg Gypsum at flowering (45 DAS)",
-            "source": "ICAR-Directorate of Groundnut Research",
-        })
-
-    if "black" in soil_type or "clay" in soil_type:
-        recommendations.append({
-            "name": "Cotton",
-            "profitability": "High Profitability",
-            "suitability": "Ideal for deep black soils",
-            "duration": "150–170 days",
-            "water_requirement": "Moderate (550–700 mm)",
-            "soil_compatibility": "Deep black cotton soils (Vertisols) with good moisture retention",
-            "yield_potential": "12–16 quintals/acre",
-            "key_varieties": "Bt-Cotton Hybrids, Mallika, Bunny",
-            "fertilizer_plan": "120:60:60 kg N:P2O5:K2O per ha with micronutrient foliar spray",
-            "source": "Central Institute for Cotton Research (CICR)",
-        })
+    # Sample categories illustrate filtering on the form inputs.
+    for name, matches in [("Rice (Paddy)", rainfall >= 600 and 5.5 <= ph <= 7.8),
+                          ("Maize (Corn)", 6.0 <= ph <= 7.5), ("Groundnut (Peanut)", 6 <= ph <= 7.8),
+                          ("Cotton", "black" in soil_type or "clay" in soil_type)]:
+        if matches:
+            recommendations.append({"name": name, "suitability": "Matched sample conditions",
+                                    "source": "Project example rules"})
 
     return {
         "status": "success",
@@ -528,65 +395,75 @@ async def recommend_crops(data: dict):
         "rationale": [
             f"Suitable soil pH range evaluated ({ph})",
             f"Regional rainfall pattern matched ({rainfall} mm)",
-            "High market demand and minimum support price (MSP) viability",
+            "Demonstration rules only",
         ],
     }
 
 
-@router.post("/fertilizer-guidance", summary="Calculate balanced fertilizer dosages")
-@router.post("/fertilizer/calculate", summary="Calculate balanced fertilizer dosages (alias)")
+def _example_area(data: dict) -> float:
+    area = next((data[k] for k in ("cultivation_area", "land_area", "area") if k in data), 1)
+    try:
+        area = float(area)
+    except (TypeError, ValueError):
+        raise HTTPException(422, "Area must be a positive number.")
+    if not math.isfinite(area) or area <= 0:
+        raise HTTPException(422, "Area must be a finite positive number.")
+    return area
+
+
+@router.post("/fertilizer-guidance", summary="Convert example nutrient targets to product mass")
+@router.post("/fertilizer/calculate", summary="Convert example nutrient targets to product mass (alias)")
 async def get_fertilizer_guidance(data: dict):
-    """
-    Computes scientific N-P-K nutrient schedules, non-double-counting fertilizer bags (Urea, DAP, MOP),
-    stage-wise splits, and organic alternatives based on soil, crop, stage, and acreage.
-    """
-    return AgronomyService.calculate_fertilizer_plan(
-        crop=data.get("crop") or data.get("target_crop") or "Rice",
-        growth_stage=data.get("growth_stage") or data.get("growthStage") or "Basal / Sowing",
-        soil_type=data.get("soil_type") or data.get("soilType") or "Clay loam",
-        soil_ph=float(data.get("soil_ph") or data.get("soilPh") or 6.8),
-        soil_test_npk=data.get("soil_test_npk") or data.get("soilTestNPK"),
-        cultivation_area=float(data.get("cultivation_area") or data.get("land_area") or data.get("area") or 1.0),
-        area_unit=data.get("area_unit") or data.get("areaUnit") or "acre",
-        farm_location=data.get("farm_location") or data.get("location") or "Telangana",
-        variety=data.get("variety") or data.get("crop_variety"),
-        irrigation_method=data.get("irrigation_method") or data.get("irrigationMethod") or "Surface / Furrow",
-        previous_fertilizer=data.get("previous_fertilizer"),
-        language=data.get("language") or "English",
-    )
+    """Convert the example targets entered in the form to product quantities."""
+    try:
+        return AgronomyService.calculate_fertilizer_plan(
+            crop=data.get("crop") or data.get("target_crop") or "Rice",
+            growth_stage=data.get("growth_stage") or data.get("growthStage") or "Basal / Sowing",
+            soil_type=data.get("soil_type") or data.get("soilType") or "Clay loam",
+            soil_ph=float(data.get("soil_ph") or data.get("soilPh") or 6.8),
+            soil_test_npk=data.get("soil_test_npk") or data.get("soilTestNPK"),
+            cultivation_area=_example_area(data),
+            area_unit=data.get("area_unit") or data.get("areaUnit") or "acre",
+            farm_location=data.get("farm_location") or data.get("location") or "Telangana",
+            variety=data.get("variety") or data.get("crop_variety"),
+            irrigation_method=data.get("irrigation_method") or data.get("irrigationMethod") or "Surface / Furrow",
+            previous_fertilizer=data.get("previous_fertilizer"),
+            nutrient_targets=data.get("nutrient_targets"),
+            language=data.get("language") or "English",
+        )
+    except (ValueError, TypeError, OverflowError) as error:
+        raise HTTPException(422, "Enter finite numeric values for the calculator inputs.") from error
 
 
-@router.post("/irrigation-advice", summary="Calculate smart irrigation schedule")
-@router.post("/irrigation/schedule", summary="Calculate smart irrigation schedule (alias)")
+@router.post("/irrigation-advice", summary="Calculate water volume from depth and area")
+@router.post("/irrigation/schedule", summary="Calculate water volume from depth and area (alias)")
 async def get_irrigation_advice(data: dict):
-    """
-    Computes precise water application intervals, daily/weekly quantities,
-    critical moisture stages, and water conservation tips adjusted for crop, stage, and soil.
-    """
-    return AgronomyService.calculate_irrigation_schedule(
-        crop=data.get("crop") or "Rice",
-        growth_stage=data.get("growth_stage") or data.get("growthStage") or "Vegetative Stage",
-        soil_type=data.get("soil_type") or data.get("soilType") or "Loamy",
-        soil_moisture=data.get("soil_moisture") or data.get("soilMoisture") or "Normal",
-        farm_location=data.get("farm_location") or data.get("location") or "Telangana",
-        cultivation_area=float(data.get("cultivation_area") or data.get("land_area") or data.get("area") or 1.0),
-        irrigation_method=data.get("irrigation_method") or data.get("irrigationMethod") or "Drip Irrigation",
-        weather_condition=data.get("weather_condition") or data.get("weatherCondition") or "Partly Cloudy",
-        rainfall_info=data.get("rainfall_info") or data.get("rainfall") or "0 mm (Normal dry spell)",
-        language=data.get("language") or "English",
-    )
+    """Calculate volume for the entered area and water depth."""
+    try:
+        return AgronomyService.calculate_irrigation_schedule(
+            crop=data.get("crop") or "Rice",
+            growth_stage=data.get("growth_stage") or data.get("growthStage") or "Vegetative Stage",
+            soil_type=data.get("soil_type") or data.get("soilType") or "Loamy",
+            soil_moisture=data.get("soil_moisture") or data.get("soilMoisture") or "Normal",
+            farm_location=data.get("farm_location") or data.get("location") or "Telangana",
+            cultivation_area=_example_area(data),
+            irrigation_method=data.get("irrigation_method") or data.get("irrigationMethod") or "Drip Irrigation",
+            weather_condition=data.get("weather_condition") or data.get("weatherCondition") or "Partly Cloudy",
+            water_depth_mm=data.get("water_depth_mm", 1),
+            rainfall_info=data.get("rainfall_info") or data.get("rainfall") or "0 mm (Normal dry spell)",
+            language=data.get("language") or "English",
+        )
+    except (ValueError, TypeError, OverflowError) as error:
+        raise HTTPException(422, "Enter finite numeric values for the calculator inputs.") from error
 
 
-@router.post("/pest-control", summary="Diagnose agricultural pests and diseases")
-@router.post("/pest/diagnose", summary="Diagnose agricultural pests and diseases (alias)")
+@router.post("/pest-control", summary="Compare reported symptoms with project examples")
+@router.post("/pest/diagnose", summary="Compare reported symptoms with project examples (alias)")
 async def diagnose_pest_disease(
     data: dict,
     db: AsyncSession = Depends(get_db),
 ):
-    """
-    Dynamically diagnoses crop symptoms across plant parts using RAG retrieval
-    and verified Integrated Pest Management (IPM) protocols.
-    """
+    """Look for matching symptom descriptions in the example catalogue."""
     return await AgronomyService.diagnose_pest_disease(
         crop=data.get("crop") or "Rice",
         affected_part=data.get("affected_part") or data.get("affectedPart") or "Leaves",
@@ -601,23 +478,11 @@ async def diagnose_pest_disease(
 
 @router.post("/summarize", summary="Summarize agricultural document or article")
 async def summarize_document(data: dict):
-    """
-    Generates structured executive summary, key agronomic takeaways, and dosage guidelines.
-    """
-    doc_title = data.get("title", "ICAR Rice Production & Package of Practices Manual")
-    text = data.get("content", "")
-
-    return {
-        "title": doc_title,
-        "summary": "This document outlines verified package of practices for sustainable crop cultivation, emphasizing balanced NPK nutrition, Integrated Pest Management (IPM), and micro-irrigation scheduling to maximize farm profitability and soil longevity.",
-        "key_takeaways": [
-            "Soil testing every 3 years prevents nutrient imbalances and unnecessary fertilizer expenditures.",
-            "Split application of nitrogen enhances fertilizer use efficiency by up to 25%.",
-            "Integrated weed and pest management keeps chemical residues well below maximum residue limits (MRL).",
-            "Precision water delivery via drip or Alternate Wetting and Drying (AWD) reduces water usage by 30–40%.",
-        ],
-        "target_crops": ["Rice", "Maize", "Groundnut", "Cotton", "Chilli"],
-        "governing_body": "Indian Council of Agricultural Research (ICAR) & Ministry of Agriculture",
-    }
-
-
+    """Extract opening sentences from user-supplied text."""
+    content = data.get("content")
+    if not isinstance(content, str) or not content.strip():
+        raise HTTPException(422, "Provide document text to summarize.")
+    sentences = re.split(r"(?<=[.!?।])\s+|\n+", content.strip())
+    highlights = list(dict.fromkeys(sentence.strip() for sentence in sentences if sentence.strip()))[:5]
+    return {"title": data.get("title") or "Document summary", "summary": " ".join(highlights),
+            "key_takeaways": highlights, "target_crops": [], "governing_body": None}

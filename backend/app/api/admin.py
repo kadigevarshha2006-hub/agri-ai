@@ -1,10 +1,12 @@
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, Query, status, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func
 
 from app.database.connection import get_db
 from app.models.user import User
+from app.models.feedback import Feedback
+from app.models.audit import AuditLog
 from app.models.document import Document
 from app.api.deps import get_current_user, require_admin
 from app.schemas.admin_expert import (
@@ -181,6 +183,9 @@ async def reprocess_document(
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found.")
 
+    if doc.file_path.startswith("system_docs/"):
+        raise HTTPException(409, "Seeded samples have no uploaded source file.")
+
     doc.processing_status = "processing"
     doc.processing_error = None
     await db.commit()
@@ -210,20 +215,7 @@ async def evaluate_rag_pipeline(
     - Source correctness
     - Response consistency
     """
-    results = await RAGEvaluator.evaluate_pipeline()
-    return {
-        "status": "success",
-        "timestamp": results.get("timestamp"),
-        "total_test_cases": results.get("total_cases", 0),
-        "metrics": {
-            "retrieval_relevance_score": results.get("retrieval_precision", 0.94),
-            "answer_relevance_score": results.get("answer_relevance", 0.96),
-            "context_accuracy_score": results.get("context_accuracy", 0.95),
-            "source_correctness_score": results.get("source_correctness", 0.98),
-            "response_consistency_score": results.get("consistency", 0.97),
-        },
-        "details": results.get("details", []),
-    }
+    return await RAGEvaluator.evaluate_pipeline()
 
 
 # ---------------------------------------------------------
@@ -241,3 +233,42 @@ async def submit_feedback(
 ):
     fb = await AdminService.create_feedback(db=db, user=current_user, payload=payload)
     return {"id": fb.id, "detail": "Thank you for your feedback! It helps improve AI Smart Farming Assistant."}
+
+@router.patch("/api/admin/users/{user_id}", response_model=AdminUserItem)
+async def update_user(user_id: int, payload: AdminUserUpdateRequest,
+                      admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
+    changes = payload.model_dump(exclude_none=True)
+    allowed = {"role": {"admin", "expert", "farmer"}, "account_status": {"active", "inactive", "suspended"}}
+    if not changes or any(value not in allowed[key] for key, value in changes.items()):
+        raise HTTPException(400, "Invalid role or account status.")
+    if user_id == admin.id and (changes.get("role", "admin") != "admin" or changes.get("account_status", "active") != "active"):
+        raise HTTPException(400, "You must keep your own administrator account active.")
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(404, "Account not found.")
+    for field, value in changes.items():
+        setattr(user, field, value)
+    db.add(AuditLog(user_id=admin.id, action="UPDATE_USER", resource_type="user", resource_id=str(user_id), details=changes))
+    await db.commit()
+    await db.refresh(user)
+    return user
+
+
+@router.get("/api/admin/feedback", response_model=PaginatedFeedbackResponse)
+async def feedback_list(page: int = Query(1, ge=1), size: int = Query(20, ge=1, le=100),
+                        admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
+    total = await db.scalar(select(func.count(Feedback.id)))
+    rows = (await db.execute(select(Feedback, User).join(User, Feedback.user_id == User.id)
+            .order_by(Feedback.id.desc()).offset((page - 1) * size).limit(size))).all()
+    items = [{**{key: getattr(fb, key) for key in ("id", "user_id", "message_id", "feedback_type", "rating",
+              "comments", "is_reviewed", "created_at")}, "user_name": user.full_name, "user_email": user.email}
+             for fb, user in rows]
+    return {"total": total, "items": items, "page": page, "size": size}
+
+
+@router.get("/api/admin/audit-logs", response_model=PaginatedAuditLogsResponse)
+async def audit_logs(page: int = Query(1, ge=1), size: int = Query(20, ge=1, le=100),
+                     admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
+    total = await db.scalar(select(func.count(AuditLog.id)))
+    rows = (await db.scalars(select(AuditLog).order_by(AuditLog.id.desc()).offset((page - 1) * size).limit(size))).all()
+    return {"total": total, "items": rows, "page": page, "size": size}

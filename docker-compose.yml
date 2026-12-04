@@ -1,49 +1,44 @@
-version: '3.8'
-
+# Local demo stack. Only the backend is reachable from the host.
 services:
   mysql:
     image: mysql:8.4
-    container_name: smart-farming-mysql
-    restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: rootpassword
       MYSQL_DATABASE: smart_farming_db
       MYSQL_USER: smart_farming_user
-      MYSQL_PASSWORD: smart_farming_password
-    ports:
-      - "3306:3306"
-    volumes:
-      - mysql_data:/var/lib/mysql
-
+      MYSQL_PASSWORD_FILE: /run/secrets/database_password
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    secrets: [database_password]
+    volumes: [mysql_data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "--silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
   qdrant:
     image: qdrant/qdrant:latest
-    container_name: smart-farming-qdrant
-    restart: always
-    ports:
-      - "6333:6333"
-      - "6334:6334"
-    volumes:
-      - qdrant_data:/qdrant/storage
-
+    volumes: [qdrant_data:/qdrant/storage]
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: smart-farming-backend
-    restart: always
-    ports:
-      - "8000:8000"
+    build: ./backend
+    ports: ["127.0.0.1:8000:8000"]
+    secrets: [database_password, signing_key]
     environment:
-      - DATABASE_URL=mysql+asyncmy://smart_farming_user:smart_farming_password@mysql:3306/smart_farming_db
-      - QDRANT_HOST=qdrant
-      - QDRANT_PORT=6333
-      - JWT_SECRET_KEY=smart_farming_production_secret_key_change_in_env_2026
-      - ENVIRONMENT=production
+      DB_ENGINE: mysql
+      MYSQL_HOST: mysql
+      MYSQL_USER: smart_farming_user
+      MYSQL_DATABASE: smart_farming_db
+      QDRANT_URL: http://qdrant:6333
+      ENVIRONMENT: development
     depends_on:
-      - mysql
-      - qdrant
+      mysql:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
 
+secrets:
+  database_password:
+    file: ${DATABASE_PASSWORD_FILE:?Choose a local file containing the database password}
+  signing_key:
+    file: ${SIGNING_KEY_FILE:?Choose a local file containing a unique signing key}
 volumes:
   mysql_data:
   qdrant_data:
-

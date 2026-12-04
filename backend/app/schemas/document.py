@@ -21,6 +21,7 @@ class DocumentResponse(BaseModel):
     uploaded_by: Optional[int] = None
     is_public: bool
     processing_status: str  # pending, processing, completed, failed
+    source_kind: Optional[str] = None
     processing_error: Optional[str] = None
     meta_info: Optional[Any] = None
     total_chunks: Optional[int] = None
