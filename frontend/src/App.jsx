@@ -1398,7 +1398,7 @@ function Workspace({ session, changeSession }) {
             <div>
               <div className="tool-page-header">
                 <h2>🧪 {t.fertTitle || "Balanced Fertilizer & Nutrient Guidance"}</h2>
-                <p>Enter example nutrient targets to convert area into product quantities. These are classroom calculations.</p>
+                <p>Enter nutrient targets (kg per hectare) to calculate fertilizer product quantities for your cultivation area.</p>
               </div>
 
               <div className="tool-layout">
@@ -1494,10 +1494,26 @@ function Workspace({ session, changeSession }) {
                     </div>
                   </div>
 
-                  <fieldset><legend>Example nutrient targets (kg per hectare)</legend>
-                    {["n", "p", "k"].map((key, i) => <label key={key}>{["Nitrogen", "P₂O₅", "K₂O"][i]}
-                      <input className="form-control" type="number" min="0" step="any" value={fertInputs.targets[key]} onChange={e => setFertInputs({...fertInputs, targets: {...fertInputs.targets, [key]: e.target.value}})}/></label>)}
-                  </fieldset>
+                  <div style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: 12, background: "#f8fafc" }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, color: "#374151", marginBottom: 8 }}>
+                      Nutrient Targets (kg per hectare)
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+                      {["n", "p", "k"].map((key, i) => (
+                        <div key={key} className="form-group">
+                          <label>{["Nitrogen (N)", "P₂O₅", "K₂O"][i]}</label>
+                          <input
+                            className="form-control"
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={fertInputs.targets[key]}
+                            onChange={(e) => setFertInputs({ ...fertInputs, targets: { ...fertInputs.targets, [key]: e.target.value } })}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                   <button
                     className="btn-primary"
                     style={{ marginTop: 10 }}
@@ -1534,7 +1550,7 @@ function Workspace({ session, changeSession }) {
 
                 <div className="tool-results-card">
                   <h3 style={{ fontSize: 17, fontWeight: 700, marginBottom: 16 }}>
-                    Example quantities ({fertResult?.cultivation_area || "selected area"})
+                    Fertilizer Quantities ({fertResult?.cultivation_area || `${fertInputs.cultivationArea || 2} acres`})
                   </h3>
                   {fertResult ? (
                     <div>
@@ -1577,7 +1593,7 @@ function Workspace({ session, changeSession }) {
             <div>
               <div className="tool-page-header">
                 <h2>💧 {t.irrigTitle || "Smart Irrigation Scheduling & Water Management"}</h2>
-                <p>Convert your example water depth and area to a volume in litres.</p>
+                <p>Calculate irrigation water volume in litres from water depth and cultivation area.</p>
               </div>
 
               <div className="tool-layout">
@@ -1658,7 +1674,10 @@ function Workspace({ session, changeSession }) {
                     </select>
                   </div>
 
-                  <label>Example water depth (mm)<input className="form-control" type="number" min="0" step="any" value={irrigInputs.waterDepth} onChange={e => setIrrigInputs({...irrigInputs, waterDepth: e.target.value})}/></label>
+                  <div className="form-group">
+                    <label>Water depth (mm)</label>
+                    <input className="form-control" type="number" min="0" step="any" value={irrigInputs.waterDepth} onChange={e => setIrrigInputs({...irrigInputs, waterDepth: e.target.value})}/>
+                  </div>
                   <button
                     className="btn-primary"
                     style={{ marginTop: 10 }}
@@ -2180,19 +2199,62 @@ function Workspace({ session, changeSession }) {
           {activeTab === "expert-profile" && session && <section className="card-box">
             <h2>Expert account</h2><p>{session.user.full_name}</p><p>{session.user.email}</p>
           </section>}
-          {!session && ["expert-dashboard", "expert-cases", "expert-profile", "expert-assistance"].includes(activeTab) &&
-            <section className="card-box document-workspace">
-              <h2>{activeTab === "expert-assistance" ? "Consult an agricultural expert" : "Expert workspace preview"}</h2>
-              {activeTab === "expert-assistance" && <>
-                <label>Your question<textarea className="form-control" value={draft}
-                  onChange={event => setDraft(event.target.value)} /></label>
-                <button className="btn-primary" onClick={() => {
-                  if (saveLocal("consultationDraft", draft)) showToast("Draft saved on this device.");
-                }}>Save draft on this device</button>
-              </>}
-              <p>{activeTab === "expert-assistance" ? "Sign in to send a question and follow its replies." : "Sign in with an expert account to open your queue and review cases."}</p>
-              <button className="btn-primary" onClick={() => setAuthModalOpen(true)}>Sign in</button>
-            </section>}
+          {!session && ["expert-dashboard", "expert-cases", "expert-profile", "expert-assistance"].includes(activeTab) && (
+            <div>
+              <div className="tool-page-header">
+                <h2>
+                  {activeTab === "expert-assistance"
+                    ? "🌾 Agricultural Specialist Consultations"
+                    : "👨‍🔬 Agricultural Specialist Operations Workspace"}
+                </h2>
+                <p>
+                  {activeTab === "expert-assistance"
+                    ? "Direct two-way consultation with verified ICAR/KVK agronomists for field pest outbreaks, deficiency diagnosis, and chemical dosage prescriptions."
+                    : "Sign in with an expert account to open your queue and review farmer consultation cases."}
+                </p>
+              </div>
+              <section className="card-box" style={{ display: "grid", gap: 14 }}>
+                {activeTab === "expert-assistance" && (
+                  <>
+                    <div className="form-group">
+                      <label>Your Symptom Description / Question</label>
+                      <textarea
+                        className="form-control"
+                        rows={3}
+                        placeholder="Describe your crop symptoms or farming question..."
+                        value={draft}
+                        onChange={(event) => setDraft(event.target.value)}
+                      />
+                    </div>
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={() => {
+                          if (saveLocal("consultationDraft", draft)) showToast("Draft saved on this device.");
+                        }}
+                      >
+                        Save draft on this device
+                      </button>
+                      <button type="button" className="btn-primary" onClick={() => setAuthModalOpen(true)}>
+                        Sign in to Submit &amp; View Cases
+                      </button>
+                    </div>
+                  </>
+                )}
+                {activeTab !== "expert-assistance" && (
+                  <div>
+                    <p style={{ fontSize: 13.5, color: "#475569", marginBottom: 12 }}>
+                      Sign in with an expert account to open your queue and review cases.
+                    </p>
+                    <button type="button" className="btn-primary" onClick={() => setAuthModalOpen(true)}>
+                      Sign in
+                    </button>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
         </div>
       </main>
 
