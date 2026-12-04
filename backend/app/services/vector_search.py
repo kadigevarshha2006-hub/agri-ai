@@ -69,10 +69,12 @@ class VectorSearchService:
         query_vector = EmbeddingService.embed_text(query.strip())
 
         # 3. Dense semantic search
+        # Even a single requested citation needs enough candidates for keyword reranking.
+        candidate_limit = max(8, top_k * 2) if settings.RAG_HYBRID_SEARCH else top_k * 2
         semantic_hits = await vector_store.search_pgvector(
             db=db,
             query_vector=query_vector,
-            limit=top_k * 2,  # fetch broader candidate pool for hybrid re-ranking
+            limit=candidate_limit,
             score_threshold=sim_threshold * 0.8,
             allowed_doc_ids=allowed_ids if allowed_ids else None,
         )

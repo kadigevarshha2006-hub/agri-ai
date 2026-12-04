@@ -87,7 +87,8 @@ class RAGPipeline:
             crop=crop,
         )
 
-        # 5. Check if context was retrieved and sufficient
+        # Retrieval can return a closest match even when no passage answers the question.
+        chunks = [chunk for chunk in chunks if chunk["similarity_score"] >= settings.RAG_MIN_ANSWER_SCORE]
         if not chunks:
             logger.info(f"RAG: Insufficient context for question: '{clean_q[:50]}'")
             answer = INSUFFICIENT_CONTEXT_MESSAGES.get(language, INSUFFICIENT_CONTEXT_MESSAGES["English"])

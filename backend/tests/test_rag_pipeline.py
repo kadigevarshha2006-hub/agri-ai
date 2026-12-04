@@ -4,11 +4,13 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import asyncio
 import pytest
+from unittest.mock import AsyncMock
 from app.database.connection import AsyncSessionLocal, engine
 from app.database.base import Base
 import app.models  # noqa
 from app.services.seed_service import seed_verified_agricultural_documents
 from app.services.rag import RAGPipeline
+from app.services.gemini_service import gemini_service
 from app.services.vector_search import VectorSearchService
 
 
@@ -57,6 +59,33 @@ async def test_rag_maize_soil_query():
         assert len(result["sources"]) > 0
         source_names = [s["document_name"] for s in result["sources"]]
         assert any("Soil_Health" in s for s in source_names)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("include_strong_match", [False, True])
+async def test_weak_passages_are_never_quoted_or_cited(monkeypatch, include_strong_match):
+    mango = {
+        "document_name": "Mango.pdf", "page_number": 15,
+        "text": "Mango hopper management.", "similarity_score": 0.5114,
+    }
+    grain = {
+        "document_name": "Storage.pdf", "page_number": 8,
+        "text": "PICS and SuperGrain bags.", "similarity_score": 0.8011,
+    }
+    question = "How do I hand-pollinate dragon fruit?"
+    hits = [mango]
+    if include_strong_match:
+        question = "Which airtight bags can I use to store grain?"
+        hits = [grain, mango]
+
+    monkeypatch.setattr(VectorSearchService, "search_agricultural_context", AsyncMock(return_value=hits))
+    monkeypatch.setattr(gemini_service, "client", None)
+    result = await RAGPipeline.query(question, user_id=0, user_role="farmer", db=None)
+
+    assert result["context_found"] is include_strong_match
+    assert [s["document_name"] for s in result["sources"]] == (["Storage.pdf"] if include_strong_match else [])
+    assert "Mango" not in result["answer"]
+    assert ("SuperGrain" in result["answer"]) is include_strong_match
 
 
 if __name__ == "__main__":

@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     RAG_CHUNK_OVERLAP: int = 100
     RAG_TOP_K: int = 4
     RAG_SIMILARITY_THRESHOLD: float = 0.20
+    RAG_MIN_ANSWER_SCORE: float = Field(default=0.60, ge=0.0, le=1.0)
     RAG_HYBRID_SEARCH: bool = True
     RAG_DEDUPLICATION_ENABLED: bool = True
     LLM_REQUEST_TIMEOUT_SECONDS: int = 15
