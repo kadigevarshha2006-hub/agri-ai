@@ -4,7 +4,7 @@ services:
     name: agriai-backend
     runtime: python
     rootDir: backend
-    buildCommand: pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu && pip install --no-cache-dir -r requirements.txt
+    buildCommand: pip install --no-cache-dir -r requirements-render.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
     plan: free
     healthCheckPath: /api/health
@@ -13,6 +13,8 @@ services:
         value: 3.13.0
       - key: ENVIRONMENT
         value: production
+      - key: LIGHTWEIGHT_EMBEDDINGS
+        value: "true"
       - key: OMP_NUM_THREADS
         value: "1"
       - key: TORCH_NUM_THREADS

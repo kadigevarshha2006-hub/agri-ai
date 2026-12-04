@@ -21,7 +21,7 @@ class VectorStoreService:
         self.client = None
         self._memory_vectors: Dict[str, Dict[str, Any]] = {}
 
-        if QdrantClient is not None:
+        if settings.VECTOR_DB_TYPE == "qdrant" and QdrantClient is not None:
             try:
                 self.client = QdrantClient(
                     url=settings.QDRANT_URL,

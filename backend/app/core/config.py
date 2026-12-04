@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     LLM_MODEL: str = ""
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
+    LIGHTWEIGHT_EMBEDDINGS: bool = False
     VECTOR_DB_TYPE: str = "pgvector"  # "pgvector", "qdrant", "memory"
     QDRANT_URL: str = "http://127.0.0.1:6333"
     QDRANT_API_KEY: str = ""
